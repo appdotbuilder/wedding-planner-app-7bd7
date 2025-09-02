@@ -1,25 +1,45 @@
+import { db } from '../db';
+import { tasksTable } from '../db/schema';
 import { type UpdateTaskInput, type Task } from '../schema';
+import { eq } from 'drizzle-orm';
 
 export const updateTask = async (input: UpdateTaskInput): Promise<Task> => {
-  // This is a placeholder declaration! Real code should be implemented here.
-  // The goal of this handler is updating an existing task record in the database.
-  // It should validate the input and update only the provided fields, preserving existing data for omitted fields.
-  // When status is updated to 'completed', it should set the completed_date automatically.
-  const completedDate = input.status === 'completed' && input.completed_date === undefined 
-    ? new Date() 
-    : input.completed_date !== undefined ? input.completed_date : null;
+  try {
+    // Build the update object with only provided fields
+    const updateData: any = {};
+    
+    if (input.title !== undefined) updateData.title = input.title;
+    if (input.description !== undefined) updateData.description = input.description;
+    if (input.status !== undefined) updateData.status = input.status;
+    if (input.priority !== undefined) updateData.priority = input.priority;
+    if (input.due_date !== undefined) updateData.due_date = input.due_date;
+    if (input.assigned_to !== undefined) updateData.assigned_to = input.assigned_to;
+    if (input.vendor_id !== undefined) updateData.vendor_id = input.vendor_id;
+    if (input.notes !== undefined) updateData.notes = input.notes;
+    
+    // Handle completed_date logic
+    if (input.completed_date !== undefined) {
+      updateData.completed_date = input.completed_date;
+    } else if (input.status === 'completed') {
+      // Auto-set completed_date when status changes to completed
+      updateData.completed_date = new Date();
+    }
 
-  return Promise.resolve({
-    id: input.id,
-    title: input.title || 'Existing Task',
-    description: input.description !== undefined ? input.description : null,
-    status: input.status || 'pending',
-    priority: input.priority || 'medium',
-    due_date: input.due_date !== undefined ? input.due_date : null,
-    completed_date: completedDate,
-    assigned_to: input.assigned_to !== undefined ? input.assigned_to : null,
-    vendor_id: input.vendor_id !== undefined ? input.vendor_id : null,
-    notes: input.notes !== undefined ? input.notes : null,
-    created_at: new Date()
-  } as Task);
+    // Update the task record
+    const result = await db.update(tasksTable)
+      .set(updateData)
+      .where(eq(tasksTable.id, input.id))
+      .returning()
+      .execute();
+
+    if (result.length === 0) {
+      throw new Error(`Task with ID ${input.id} not found`);
+    }
+
+    // Return the updated task (no numeric conversions needed for tasks table)
+    return result[0];
+  } catch (error) {
+    console.error('Task update failed:', error);
+    throw error;
+  }
 };
